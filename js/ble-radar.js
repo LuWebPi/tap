@@ -11,8 +11,30 @@ const PATH_LOSS_N = 2.7;
 const MAX_RANGE_M = 15;
 const SIM_NAMES = ["NEON-BEACON", "GHST-A4F2", "ORBIT-7C", "WRAITH-X", "PULSE-9B", "DRIFT-00", "RELAY-1E", "VOID-3D"];
 
+/** Erkennt iOS / iPadOS / iPhone-Safari. Web Bluetooth wird dort
+ *  offiziell NICHT unterstützt (Apple hat es nie implementiert). */
+function detectIOS() {
+  if (typeof navigator === "undefined") return { ios: false, reason: "" };
+  const ua = navigator.userAgent || "";
+  const isIPad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const isIPhone = /iPhone/.test(ua);
+  const isIPod = /iPod/.test(ua);
+  if (isIPad || isIPhone || isIPod) {
+    return { ios: true, reason: isIPad ? "iPadOS" : isIPhone ? "iPhone iOS" : "iPod iOS" };
+  }
+  return { ios: false, reason: "" };
+}
+
+function randId(len = 6) {
+  const chars = "ABCDEF0123456789";
+  let s = "";
+  for (let i = 0; i < len; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+
 export function initBleRadar(root) {
   let supported = null;
+  let iosInfo = detectIOS();
   let scanning = false;
   let mode = "sim";
   let blips = [];
@@ -22,6 +44,9 @@ export function initBleRadar(root) {
   let scanRef = null;
   let simTimer = null;
   let rafId = null;
+  // Manual-Modus Eingabefelder
+  let manualName = "";
+  let manualRssi = -65;
 
   const $ = (id) => root.querySelector("#" + id);
   const canvas = $("ble-canvas");
@@ -33,13 +58,17 @@ export function initBleRadar(root) {
   };
 
   const renderStatus = () => {
-    const tone = scanning ? (mode === "live" ? "green" : "amber") : "muted";
-    setContent($("ble-status"),
-      badge(scanning ? (mode === "live" ? "LIVE-SCAN" : "SIMULATION") : "STANDBY", tone, scanning),
+    const tone = scanning ? (mode === "live" ? "green" : mode === "manual" ? "cyan" : "amber") : "muted";
+    const label = scanning ? (mode === "live" ? "LIVE-SCAN" : mode === "manual" ? "MANUAL" : "SIMULATION") : "STANDBY";
+    const badges = [
+      badge(label, tone, scanning),
       badge(`BLE-API: ${supported === null ? "..." : supported ? "BEREIT" : "NICHT VERFÜGBAR"}`, supported ? "green" : "red"),
-      supported === false ? el("span", { class: "text-[10px] text-cyber-amber/80" }, "HTTPS + Chrome/Edge Android erforderlich — Demo-Modus aktiv.") : null
-    );
-    $("ble-led").className = `led ${scanning ? (mode === "live" ? "on green" : "on amber") : "muted"}`;
+    ];
+    if (iosInfo.ios) badges.push(badge(`⚠ ${iosInfo.reason.toUpperCase()}`, "amber", true));
+    if (supported === false && !iosInfo.ios) badges.push(el("span", { class: "text-[10px] text-cyber-amber/80" }, "HTTPS + Chrome/Edge Android erforderlich — Demo-Modus aktiv."));
+    if (iosInfo.ios) badges.push(el("span", { class: "text-[10px] text-cyber-amber/80" }, 'iOS/iPadOS unterstuetzt kein Web Bluetooth in Safari. MANUAL-Modus verwenden oder "Bluefy"/"WebBLE"-Browser-Apps.'));
+    setContent($("ble-status"), ...badges);
+    $("ble-led").className = `led ${scanning ? (mode === "live" ? "on green" : mode === "manual" ? "on cyan" : "on amber") : "muted"}`;
     $("ble-led").textContent = scanning ? "ACTIVE" : "IDLE";
   };
 
@@ -167,6 +196,82 @@ export function initBleRadar(root) {
     } catch (err) { pushLog(`Fehler: ${err.message}`); throw err; }
   };
 
+  // --- 6) MANUAL-Modus (iOS-Fallback): Nutzer trägt Geräte manuell ein ---
+  const enableManual = () => {
+    mode = "manual"; scanning = true;
+    renderManualPanel();
+    renderStatus();
+    pushLog("MANUAL-Modus aktiv. Geräte unten eintragen -> auf Radar platzieren.");
+  };
+
+  const addManualDevice = () => {
+    const name = (manualName || `DEV-${randId(4)}`).trim().slice(0, 24);
+    const rssi = Math.max(-100, Math.min(-30, Number(manualRssi) || -65));
+    addBlip(`MAN-${randId(6)}`, name, rssi);
+    manualName = "";
+    const nameInput = root.querySelector("#ble-manual-name");
+    if (nameInput) nameInput.value = "";
+    renderManualPanel();
+  };
+
+  const clearBlips = () => {
+    blips = []; blipsRef.current = []; updateReadouts();
+    pushLog("Kontakte gelöscht.");
+  };
+
+  // Manual-Eingabepanel dynamisch rendern (nur im Manual-Modus sichtbar)
+  const renderManualPanel = () => {
+    let panel = root.querySelector("#ble-manual-panel");
+    if (mode !== "manual") {
+      if (panel) panel.remove();
+      return;
+    }
+    if (!panel) {
+      // Panel in den rechten Steuerungsbereich einfügen (nach SCAN CONTROL)
+      const controlPanel = root.querySelector("#ble-btn")?.closest(".hud-panel");
+      if (!controlPanel) return;
+      panel = el("div", { id: "ble-manual-panel", class: "hud-panel clip-corner" });
+      panel.setAttribute("data-tone", "cyan");
+      controlPanel.parentNode.insertBefore(panel, controlPanel.nextSibling);
+    }
+    panel.innerHTML = "";
+    const header = el("div", { class: "flex items-center justify-between gap-2 px-3 py-2 border-b border-cyber-cyan/40 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-cyan" },
+      el("span", { class: "flex items-center gap-2" }, el("span", { class: "h-2 w-2 bg-cyber-cyan" }), "MANUAL EINGABE"),
+      badge("iOS-FRIENDLY", "cyan", true));
+    panel.appendChild(header);
+    const body = el("div", { class: "p-3 sm:p-4 space-y-2" });
+    body.appendChild(el("p", { class: "text-[10px] text-[#4f8a73] leading-relaxed" },
+      "Trage ein BLE-Geraet manuell ein (Name + RSSI in dBm). Werte typisch: ", el("span", { class: "text-cyber-cyan" }, "-40"), " (nah) bis ", el("span", { class: "text-cyber-cyan" }, "-90"), " (weit). Aus 'LightBlue', 'nRF Connect' oder 'Bluefy'."));
+    // Name input
+    const nameWrap = el("div");
+    nameWrap.appendChild(el("label", { class: "text-[9px] uppercase tracking-[0.2em] text-[#4f8a73]" }, "GERÄTENAME"));
+    const nameInput = el("input", { id: "ble-manual-name", type: "text", placeholder: "z.B. MY-BEACON-01", maxlength: "24", value: manualName });
+    nameInput.className = "w-full mt-1 bg-black/60 border border-cyber-cyan/30 text-cyber-cyan px-2 py-1.5 text-sm font-mono focus:outline-none focus:border-cyber-cyan/60 clip-corner placeholder:text-[#4f8a73]/50";
+    nameInput.addEventListener("input", (e) => { manualName = e.target.value; });
+    nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addManualDevice(); });
+    nameWrap.appendChild(nameInput);
+    body.appendChild(nameWrap);
+    // RSSI slider
+    const rssiWrap = el("div");
+    const rssiLabel = el("div", { class: "flex items-center justify-between" },
+      el("label", { class: "text-[9px] uppercase tracking-[0.2em] text-[#4f8a73]" }, "RSSI"),
+      el("span", { class: "text-[10px] text-cyber-amber tabular-nums" }, `${manualRssi} dBm ≈ ${rssiToDistance(manualRssi, DEFAULT_TX_POWER, PATH_LOSS_N).toFixed(2)}m`));
+    rssiWrap.appendChild(rssiLabel);
+    const rssiInput = el("input", { id: "ble-manual-rssi", type: "range", min: "-100", max: "-30", step: "1", value: String(manualRssi) });
+    rssiInput.className = "w-full mt-1 accent-cyan-400";
+    rssiInput.addEventListener("input", (e) => {
+      manualRssi = Number(e.target.value);
+      rssiLabel.lastChild.textContent = `${manualRssi} dBm ≈ ${rssiToDistance(manualRssi, DEFAULT_TX_POWER, PATH_LOSS_N).toFixed(2)}m`;
+    });
+    rssiWrap.appendChild(rssiInput);
+    body.appendChild(rssiWrap);
+    // Add button
+    const addBtn = el("button", { class: "w-full px-3 py-2 text-xs font-bold uppercase tracking-[0.18em] border border-cyber-cyan/50 text-cyber-cyan bg-cyber-cyan/10 hover:bg-cyber-cyan/20 box-glow-cyan clip-corner" }, "+ Gerät auf Radar setzen");
+    addBtn.addEventListener("click", addManualDevice);
+    body.appendChild(addBtn);
+    panel.appendChild(body);
+  };
+
   const handleStart = async () => {
     scanning = true; blips = []; blipsRef.current = [];
     $("ble-btn").textContent = "■ Stop";
@@ -190,10 +295,45 @@ export function initBleRadar(root) {
 
   // Init
   supported = !!(navigator.bluetooth);
-  if (!supported) { mode = "sim"; pushLog("Web Bluetooth API nicht verfügbar -> SIMULATION aktiv"); }
-  else pushLog("Web Bluetooth API erkannt. Bereit zum Scan.");
+  iosInfo = detectIOS();
+  if (!supported) {
+    // Auf iOS automatisch den Manual-Modus vorschlagen (funktioniert überall)
+    mode = iosInfo.ios ? "manual" : "sim";
+    if (iosInfo.ios) {
+      pushLog(`${iosInfo.reason} erkannt — Web Bluetooth nicht verfügbar. Manual-Modus aktiv.`);
+    } else {
+      pushLog("Web Bluetooth API nicht verfügbar -> SIMULATION aktiv");
+    }
+  } else {
+    if (iosInfo.ios) pushLog(`${iosInfo.reason} erkannt. Web Bluetooth nur in speziellen Browsern (Bluefy/WebBLE) verfügbar.`);
+    else pushLog("Web Bluetooth API erkannt. Bereit zum Scan.");
+  }
   renderStatus(); updateReadouts();
-  $("ble-btn").addEventListener("click", () => scanning ? handleStop() : handleStart());
+  // Manuel-Panel initial rendern falls iOS
+  if (mode === "manual") { scanning = true; renderManualPanel(); }
+
+  $("ble-btn").addEventListener("click", () => scanning && mode !== "manual" ? handleStop() : (mode === "manual" ? null : handleStart()));
+  // Modus-Wechsel-Buttons (dynamisch zum Scan-Control hinzufügen)
+  const controlPanel = root.querySelector("#ble-btn")?.closest(".hud-panel");
+  if (controlPanel) {
+    const modeBar = el("div", { class: "grid grid-cols-3 gap-1.5 mb-2" });
+    const mkModeBtn = (label, m, tone, disabled) => {
+      const btn = el("button", { class: `px-2 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] border clip-corner transition-colors ${mode === m ? `border-cyber-${tone}/60 text-cyber-${tone} bg-cyber-${tone}/10` : disabled ? "border-[#0c1620] text-[#4f8a73]/40 opacity-50 cursor-not-allowed" : "border-[#0c1620] text-[#4f8a73] hover:text-cyber-" + tone}` }, label);
+      if (!disabled) btn.addEventListener("click", () => {
+        if (mode === m) return;
+        if (scanning && mode !== "manual") handleStop();
+        if (m === "live") handleStart();
+        else if (m === "sim") { startSim(); scanning = true; renderStatus(); }
+        else if (m === "manual") enableManual();
+      });
+      return btn;
+    };
+    modeBar.appendChild(mkModeBtn("▶ LIVE", "live", "green", !supported));
+    modeBar.appendChild(mkModeBtn("◈ SIM", "sim", "amber", false));
+    modeBar.appendChild(mkModeBtn("✎ MANUAL", "manual", "cyan", false));
+    const btnParent = $("ble-btn").parentNode;
+    btnParent.parentNode.insertBefore(modeBar, btnParent);
+  }
   rafId = requestAnimationFrame(draw);
 
   // Cleanup-Funktion zurückgeben

@@ -15,7 +15,7 @@ const FREQ_PRESETS = [
 export function initWebSonar(root) {
   let audioOk = !!(window.AudioContext || window.webkitAudioContext);
   let micOk = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-  let running = false, mode = "sim", freq = 8000;
+  let running = false, mode = "sim", micActive = false, freq = 8000;
   let distance = null, echoStrength = 0, lastPing = null;
   let logs = [];
   let actx = null, analyser = null, micStream = null;
@@ -31,11 +31,14 @@ export function initWebSonar(root) {
   };
 
   const renderStatus = () => {
-    const tone = running ? (mode === "live" ? "green" : "amber") : "muted";
+    const tone = running ? (mode === "live" ? (micActive ? "green" : "amber") : "amber") : "muted";
+    const label = running
+      ? (mode === "live" ? (micActive ? "LIVE · ECHO" : "LIVE · SIM-ECHO") : "SIMULATION")
+      : "STANDBY";
     setContent($("sonar-status"),
-      badge(running ? (mode === "live" ? "LIVE-PING" : "SIMULATION") : "STANDBY", tone, running),
+      badge(label, tone, running),
       badge(`WEB-AUDIO: ${audioOk ? "OK" : "N/A"}`, audioOk ? "green" : "red"),
-      badge(`MIKRO: ${micOk ? "OK" : "N/A"}`, micOk ? "green" : "red"),
+      badge(`MIKRO: ${micActive ? "AKTIV" : "OFF"}`, micActive ? "green" : "muted", micActive),
       el("span", { class: "text-[10px] text-cyber-amber/80" }, `c = ${SPEED_OF_SOUND} m/s · d = (c·Δt)/2`));
     $("sonar-led").className = `led ${running ? "on cyan" : "muted"}`;
     $("sonar-led").textContent = running ? "LISTENING" : "MUTE";
@@ -63,13 +66,15 @@ export function initWebSonar(root) {
     const now = actx.currentTime;
     const osc = actx.createOscillator(), gain = actx.createGain();
     osc.type = "sine"; osc.frequency.setValueAtTime(freq, now);
+    // Gain 0.8 fuer bessere Hörbarkeit (vorher 0.5 war zu leise)
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.5, now + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.8, now + 0.005);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
     osc.connect(gain).connect(actx.destination);
     osc.start(now); osc.stop(now + 0.05);
     pingSentAt = performance.now(); lastPing = pingSentAt;
-    if (analyser) {
+    // --- Pfad A: Echte Echo-Erkennung ueber Mikrofon ---
+    if (analyser && micActive) {
       const buf = new Uint8Array(analyser.fftSize);
       let detectedAt = 0, peak = 0;
       const deadline = performance.now() + 300;
@@ -93,13 +98,25 @@ export function initWebSonar(root) {
         }
       };
       requestAnimationFrame(check);
+      return;
     }
+    // --- Pfad B: Simuliertes Echo (wenn kein Mikrofon aktiv) ---
+    const simDelay = 8 + Math.random() * 45;
+    const simDist = (SPEED_OF_SOUND * simDelay) / 1000 / 2;
+    const simStrength = 0.3 + Math.random() * 0.6;
+    setTimeout(() => {
+      distance = simDist; echoStrength = simStrength;
+      pushLog(`Ping @ ${freq}Hz · SIM-Echo -> ${simDist.toFixed(2)}m (S=${(simStrength * 100).toFixed(0)}%)`);
+      updateReadouts();
+    }, simDelay + 20);
   };
 
   const startLive = async () => {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
-      actx = new AC(); await actx.resume();
+      actx = new AC();
+      if (actx.state === "suspended") { try { await actx.resume(); } catch { /* async */ } }
+      let micStarted = false;
       try {
         micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
         const src = actx.createMediaStreamSource(micStream);
@@ -109,11 +126,17 @@ export function initWebSonar(root) {
         analyser.getByteTimeDomainData(buf);
         let sum = 0; for (let i = 0; i < buf.length; i++) sum += Math.abs(buf[i] - 128);
         baseline = sum / buf.length;
+        micStarted = true; micActive = true; renderStatus();
         pushLog(`Mikrofon aktiv · Grundrauschen=${baseline.toFixed(1)}`);
-      } catch { pushLog("Mikrofon abgelehnt — Ping ohne Echo-Erkennung."); }
-      mode = "live"; pushLog(`LIVE-Modus · Ping-Frequenz ${(freq / 1000).toFixed(1)} kHz`);
+      } catch (e) {
+        micActive = false; renderStatus();
+        pushLog(`Mikrofon nicht verfügbar (${e.name || e.message}) — SIM-Echo-Aktivierung.`);
+      }
+      mode = "live";
+      pushLog(`LIVE-Modus · Ping-Frequenz ${(freq / 1000).toFixed(1)} kHz · ${micStarted ? "ECHTE Echo-Erkennung" : "SIM-Echo (kein Mic)"}`);
       pingTimer = setInterval(firePing, 1200); firePing();
-    } catch (err) { pushLog(`Fehler: ${err.message} -> SIMULATION`); throw err; }
+      return true;
+    } catch (err) { pushLog(`Audio-Fehler: ${err.message} -> reine SIMULATION`); return false; }
   };
 
   const startSim = () => {
@@ -128,16 +151,19 @@ export function initWebSonar(root) {
   };
 
   const handleStart = async () => {
-    running = true; distance = null; updateReadouts();
+    running = true; distance = null; micActive = false;
     $("sonar-btn").textContent = "■ Stop";
     $("sonar-btn").className = "w-full px-3 py-2 text-xs font-bold uppercase tracking-[0.18em] border border-cyber-red/50 text-cyber-red bg-cyber-red/10 hover:bg-cyber-red/20 clip-corner";
     renderStatus();
-    if (audioOk && micOk) { try { await startLive(); return; } catch { /* fallback */ } }
+    if (audioOk) {
+      const ok = await startLive();
+      if (ok) return;
+    }
     startSim();
   };
 
   const handleStop = () => {
-    running = false;
+    running = false; micActive = false;
     if (pingTimer) clearInterval(pingTimer); pingTimer = null;
     micStream?.getTracks().forEach((t) => t.stop()); micStream = null; analyser = null;
     if (actx && actx.state !== "closed") actx.close().catch(() => {}); actx = null;
