@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#03060a" />
+  <title>Z-SENSOR-SUITE // Cyber Recon Dashboard</title>
+  <meta name="description" content="Hochmodernes Cyber-Dashboard mit BLE-Radar, akustischem Sonar, Magnetometer-Detektor und optischem LiFi-Übertragungssystem. 100% lokal im Browser." />
+
+  <!-- Tailwind CSS via CDN (Play CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            cyber: {
+              green: '#00ff9c',
+              cyan: '#00e5ff',
+              amber: '#ffb000',
+              red: '#ff3b3b',
+              bg: '#03060a',
+              panel: '#070d14',
+            },
+          },
+          fontFamily: {
+            mono: ['ui-monospace', 'JetBrains Mono', 'Fira Code', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="bg-cyber-bg text-[#d6ffe9] font-mono min-h-screen flex flex-col">
+
+  <!-- ===================== HEADER ===================== -->
+  <header class="sticky top-0 z-40 border-b border-cyber-green/20 bg-black/80 backdrop-blur">
+    <div class="mx-auto max-w-[1400px] px-3 sm:px-4 py-2 flex items-center gap-3">
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="relative h-8 w-8 flex items-center justify-center border border-cyber-green/60 box-glow-green">
+          <span class="text-cyber-green font-black text-lg text-glow-green">Z</span>
+          <span class="absolute -top-1 -right-1 h-1.5 w-1.5 bg-cyber-green pulse-dot"></span>
+        </div>
+        <div class="hidden sm:block">
+          <div class="text-cyber-green font-bold text-sm tracking-[0.3em] text-glow-green flicker">Z-SENSOR-SUITE</div>
+          <div class="text-[9px] text-[#4f8a73] tracking-[0.25em] -mt-0.5">CYBER RECON DASHBOARD v2.4</div>
+        </div>
+      </div>
+      <div class="hidden md:flex items-center gap-4 ml-4">
+        <span class="led on green">SYS ONLINE</span>
+        <span class="led on cyan">SECURE</span>
+        <span class="led amber">LOCAL-ONLY</span>
+      </div>
+      <div class="ml-auto flex items-center gap-3">
+        <span class="badge green hidden sm:inline-flex">NO-BACKEND</span>
+        <div class="text-right">
+          <div id="clock" class="text-cyber-green font-mono text-sm tabular-nums text-glow-green leading-none">--:--:--</div>
+          <div id="date" class="text-[9px] text-[#4f8a73] tracking-[0.15em] leading-none mt-0.5">--</div>
+        </div>
+      </div>
+    </div>
+    <div class="border-t border-cyber-green/10 bg-black/60 overflow-hidden">
+      <div class="ticker-track text-[10px] text-cyber-green/70 py-0.5 tracking-[0.18em]">
+        <span class="mx-6">▶ Z-SENSOR-SUITE AKTIV</span><span class="mx-6 text-cyber-cyan/70">◆ 100% CLIENT-SIDE</span>
+        <span class="mx-6">▶ KEIN BACKEND · KEINE DATEN-EXFILTRATION</span><span class="mx-6 text-cyber-amber/70">◆ WEB BLUETOOTH · WEB AUDIO · GENERIC SENSOR · MEDIA STREAM</span>
+        <span class="mx-6">▶ TAKTISCHES RECON-DASHBOARD</span><span class="mx-6 text-cyber-cyan/70">◆ HTTPS ERFORDERLICH FÜR SENSOR-APIS</span>
+        <span class="mx-6">▶ Z-SENSOR-SUITE AKTIV</span><span class="mx-6 text-cyber-cyan/70">◆ 100% CLIENT-SIDE</span>
+        <span class="mx-6">▶ KEIN BACKEND · KEINE DATEN-EXFILTRATION</span><span class="mx-6 text-cyber-amber/70">◆ WEB BLUETOOTH · WEB AUDIO · GENERIC SENSOR · MEDIA STREAM</span>
+        <span class="mx-6">▶ TAKTISCHES RECON-DASHBOARD</span><span class="mx-6 text-cyber-cyan/70">◆ HTTPS ERFORDERLICH FÜR SENSOR-APIS</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================== BODY ===================== -->
+  <div class="flex flex-1 mx-auto max-w-[1400px] w-full">
+    <!-- SIDEBAR (Desktop) -->
+    <aside class="hidden lg:flex flex-col gap-2 w-64 shrink-0 p-3 border-r border-cyber-green/15 sticky top-[97px] self-start max-h-[calc(100vh-97px)] overflow-y-auto">
+      <div class="text-[9px] uppercase tracking-[0.3em] text-[#4f8a73] px-1 mb-1">MODUL-AUSWAHL</div>
+      <div id="module-list" class="flex flex-col gap-2"></div>
+      <div class="mt-auto pt-3 space-y-2">
+        <div class="hud-panel clip-corner p-2.5">
+          <div class="text-[9px] uppercase tracking-[0.2em] text-cyber-cyan mb-1.5">SYSTEM-INFO</div>
+          <div class="space-y-1 text-[10px] text-[#4f8a73]">
+            <div class="flex justify-between"><span>RUNTIME</span><span class="text-cyber-green">BROWSER</span></div>
+            <div class="flex justify-between"><span>STORAGE</span><span class="text-cyber-green">NONE</span></div>
+            <div class="flex justify-between"><span>NETWORK</span><span class="text-cyber-green">OFFLINE-OK</span></div>
+            <div class="flex justify-between"><span>ENCRYPTION</span><span class="text-cyber-green">TLS</span></div>
+          </div>
+        </div>
+        <div class="text-[8px] text-[#4f8a73]/60 leading-tight px-1">
+          Alle Sensordaten werden ausschließlich lokal im Browser verarbeitet. Keine Übertragung an Server.
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN -->
+    <main class="flex-1 min-w-0 p-3 sm:p-4">
+      <!-- Mobile Modul-Auswahl -->
+      <div id="mobile-modules" class="lg:hidden mb-3 -mx-3 px-3 overflow-x-auto flex gap-2 pb-1"></div>
+      <!-- Modul-Titel -->
+      <div id="module-header" class="mb-4"></div>
+      <!-- Aktives Modul -->
+      <div id="module-content" class="animate-in"></div>
+    </main>
+  </div>
+
+  <!-- ===================== FOOTER (sticky) ===================== -->
+  <footer class="mt-auto border-t border-cyber-green/20 bg-black/80 backdrop-blur">
+    <div class="mx-auto max-w-[1400px] px-3 sm:px-4 py-2 flex items-center gap-4 text-[10px]">
+      <span class="led on green">CORE</span>
+      <span class="hidden sm:inline text-[#4f8a73]">|</span>
+      <span class="hidden sm:inline text-[#4f8a73] tracking-[0.15em]">MOD: <span id="foot-mod" class="text-cyber-green">—</span></span>
+      <span class="hidden md:inline text-[#4f8a73]">|</span>
+      <span class="hidden md:inline text-[#4f8a73] tracking-[0.15em]">UPTIME: <span id="foot-time" class="text-cyber-cyan tabular-nums">--:--:--</span></span>
+      <div class="ml-auto flex items-center gap-3">
+        <span class="hidden sm:inline text-[#4f8a73] tracking-[0.15em]">© Z-SENSOR-SUITE</span>
+        <span class="badge green pulse">SECURE · LOCAL</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ===================== MODUL-VORLAGEN (Templates) ===================== -->
+  <template id="tpl-ble">
+    <div class="space-y-4">
+      <div id="ble-status" class="flex flex-wrap items-center gap-2"></div>
+      <div class="grid gap-4 lg:grid-cols-3">
+        <div class="hud-panel clip-corner lg:col-span-2" data-tone="green">
+          <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-cyber-green/40 bg-black/40">
+            <div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-green text-glow-green">
+              <span class="h-2 w-2 bg-cyber-green"></span>TACTICAL RADAR
+            </div>
+            <span id="ble-led" class="led muted">IDLE</span>
+          </div>
+          <div class="p-2 sm:p-3">
+            <div class="relative aspect-square w-full max-w-[520px] mx-auto scanlines">
+              <canvas id="ble-canvas" class="w-full h-full block"></canvas>
+              <div class="absolute top-2 left-2 text-[9px] tracking-[0.2em] text-cyber-green/70">RNG 15m · 360°</div>
+              <div class="absolute top-2 right-2 text-[9px] tracking-[0.2em] text-cyber-cyan/70"><span id="ble-count">0</span> KONTAKTE</div>
+              <div class="absolute bottom-2 left-2 text-[9px] tracking-[0.2em] text-cyber-green/50">TX -59dBm · n=2.7</div>
+              <div class="absolute bottom-2 right-2 text-[9px] tracking-[0.2em] text-cyber-cyan/50">SWEEP <span id="ble-sweep">000</span>°</div>
+            </div>
+          </div>
+        </div>
+        <div class="space-y-4">
+          <div class="hud-panel clip-corner" data-tone="cyan">
+            <div class="flex items-center gap-2 px-3 py-2 border-b border-cyber-cyan/40 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-cyan text-glow-cyan">
+              <span class="h-2 w-2 bg-cyber-cyan"></span>SCAN CONTROL
+            </div>
+            <div class="p-3 sm:p-4">
+              <button id="ble-btn" class="w-full px-3 py-2 text-xs font-bold uppercase tracking-[0.18em] border border-cyber-green/50 text-cyber-green bg-cyber-green/10 hover:bg-cyber-green/20 box-glow-green clip-corner">▶ Scan starten</button>
+              <p id="ble-error" class="mt-2 text-[10px] text-cyber-red/90 hidden"></p>
+              <p class="mt-2 text-[10px] text-[#4f8a73] leading-relaxed">Der Scan nutzt <span class="text-cyber-cyan">requestLEScan</span> (experimentell) bzw. einen Geräteauswahl-Dialog als Fallback. Ohne Hardware läuft eine realistische Simulation.</p>
+            </div>
+          </div>
+          <div class="hud-panel clip-corner" data-tone="green">
+            <div class="flex items-center gap-2 px-3 py-2 border-b border-cyber-green/40 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-green text-glow-green">
+              <span class="h-2 w-2 bg-cyber-green"></span>SIGNAL ANALYSE
+            </div>
+            <div class="p-3 sm:p-4">
+              <div class="grid grid-cols-2 gap-3">
+                <div><div class="text-[9px] uppercase tracking-[0.25em] text-[#4f8a73]">KONTAKTE</div><div id="ble-contacts" class="text-2xl sm:text-3xl font-bold tabular-nums text-cyber-green text-glow-green">00</div></div>
+                <div><div class="text-[9px] uppercase tracking-[0.25em] text-[#4f8a73]">Ø RSSI</div><div id="ble-rssi" class="text-2xl sm:text-3xl font-bold tabular-nums text-cyber-cyan text-glow-cyan">-- <span class="text-sm text-[#4f8a73]">dBm</span></div></div>
+              </div>
+              <div class="mt-3" id="ble-nearest"></div>
+            </div>
+          </div>
+          <div class="hud-panel clip-corner" data-tone="cyan">
+            <div class="flex items-center gap-2 px-3 py-2 border-b border-cyber-cyan/40 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-cyan text-glow-cyan">
+              <span class="h-2 w-2 bg-cyber-cyan"></span>KONTAKT-LOG
+            </div>
+            <div id="ble-log" class="max-h-48 overflow-y-auto divide-y divide-[#0c1620]"></div>
+          </div>
+        </div>
+      </div>
+      <div class="hud-panel clip-corner" data-tone="muted">
+        <div class="flex items-center gap-2 px-3 py-2 border-b border-[#0c1620] text-[11px] font-bold uppercase tracking-[0.22em] text-[#4f8a73]"><span class="h-2 w-2 bg-[#4f8a73]"></span>EVENT-LOG</div>
+        <div class="p-2"><div id="ble-events" class="max-h-28 overflow-y-auto font-mono text-[10px] space-y-0.5"></div></div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-sonar">
+    <div class="space-y-4">
+      <div id="sonar-status" class="flex flex-wrap items-center gap-2"></div>
+      <div class="grid gap-4 lg:grid-cols-3">
+        <div class="hud-panel clip-corner lg:col-span-2" data-tone="cyan">
+          <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-cyber-cyan/40 bg-black/40">
+            <div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-cyan text-glow-cyan"><span class="h-2 w-2 bg-cyber-cyan"></span>OSCILLOSCOPE</div>
+            <span id="sonar-led" class="led muted">MUTE</span>
+          </div>
+          <div class="p-2 sm:p-3">
+            <div class="relative w-full aspect-[16/7] scanlines bg-black/60 border border-cyber-cyan/20">
+              <canvas id="sonar-canvas" class="w-full h-full block"></canvas>
+              <div class="absolute top-2 left-2 text-[9px] tracking-[0.2em] text-cyber-cyan/70"><span id="sonar-freq">8.0</span> kHz · CH-1</div>
+            </div>
+          </div>
+        </div>
+        <div class="space-y-4">
+          <div class="hud-panel clip-corner" data-tone="green">
+            <div class="flex items-center gap-2 px-3 py-2 border-b border-cyber-green/40 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-green text-glow-green"><span class="h-2 w-2 bg-cyber-green"></span>PING CONFIG</div>
+            <div class="p-3 sm:p-4 space-y-2" id="sonar-freqs"></div>
+          </div>
+          <div class="hud-panel clip-corner" data-tone="amber">
+            <div class="flex items-center gap-2 px-3 py-2 border-b border-cyber-amber/40 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-amber text-glow-amber"><span class="h-2 w-2 bg-cyber-amber"></span>DISTANZ</div>
+            <div class="p-3 sm:p-4">
+              <div class="text-[9px] uppercase tracking-[0.25em] text-[#4f8a73]">GEMESSENE ENTFERNUNG</div>
+              <div id="sonar-dist" class="text-2xl sm:text-3xl font-bold tabular-nums text-cyber-amber text-glow-amber">--.-- <span class="text-sm text-[#4f8a73]">m</span></div>
+              <div class="mt-3" id="sonar-strength"></div>
+            </div>
+          </div>
+          <div class="hud-panel clip-corner" data-tone="cyan">
+            <div class="flex items-center gap-2 px-3 py-2 border-b border-cyber-cyan/40 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-cyan text-glow-cyan"><span class="h-2 w-2 bg-cyber-cyan"></span>CONTROL</div>
+            <div class="p-3 sm:p-4">
+              <button id="sonar-btn" class="w-full px-3 py-2 text-xs font-bold uppercase tracking-[0.18em] border border-cyber-green/50 text-cyber-green bg-cyber-green/10 hover:bg-cyber-green/20 box-glow-green clip-corner">▶ Ping starten</button>
+              <p class="mt-2 text-[10px] text-[#4f8a73] leading-relaxed">Hohe Frequenzen (&gt;16 kHz) sind kaum hörbar, werden aber von Handy-Lautsprechern stark gedämpft. Für Tests <span class="text-cyber-cyan">8 kHz</span> wählen.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="hud-panel clip-corner" data-tone="muted">
+        <div class="flex items-center gap-2 px-3 py-2 border-b border-[#0c1620] text-[11px] font-bold uppercase tracking-[0.22em] text-[#4f8a73]"><span class="h-2 w-2 bg-[#4f8a73]"></span>EVENT-LOG</div>
+        <div class="p-2"><div id="sonar-events" class="max-h-28 overflow-y-auto font-mono text-[10px] space-y-0.5"></div></div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-magneto">
+    <div class="space-y-4">
+      <div id="mag-status" class="flex flex-wrap items-center gap-2"></div>
+      <div class="grid gap-4 lg:grid-cols-3">
+        <div class="hud-panel clip-corner" data-tone="green">
+          <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-cyber-green/40 bg-black/40">
+            <div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-green text-glow-green"><span class="h-2 w-2 bg-cyber-green"></span>FIELD STRENGTH</div>
+            <span id="mag-led" class="led muted">OFF</span>
+          </div>
+          <div class="p-2 sm:p-3"><div class="relative w-full aspect-square max-w-[360px] mx-auto scanlines"><canvas id="mag-gauge" class="w-full h-full block"></canvas></div></div>
+        </div>
+        <div class="space-y-4 lg:col-span-2">
+          <div class="hud-panel clip-corner" data-tone="green">
+            <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-cyber-green/40"><div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-green text-glow-green"><span class="h-2 w-2 bg-cyber-green"></span>MAGNETOGRAMM</div><span class="text-[9px] text-[#4f8a73]">120 samples</span></div>
+            <div class="p-2 sm:p-3"><div class="relative w-full aspect-[16/5] scanlines bg-black/60 border border-cyber-green/20"><canvas id="mag-graph" class="w-full h-full block"></canvas><div class="absolute top-2 left-2 text-[9px] tracking-[0.2em] text-cyber-red/70">┄ ALARM 85µT</div></div></div>
+          </div>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div class="hud-panel clip-corner" data-tone="cyan">
+              <div class="flex items-center gap-2 px-3 py-2 border-b border-cyber-cyan/40 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-cyan text-glow-cyan"><span class="h-2 w-2 bg-cyber-cyan"></span>VEKTOR</div>
+              <div class="p-3 sm:p-4">
+                <div class="grid grid-cols-3 gap-2">
+                  <div><div class="text-[9px] uppercase tracking-[0.25em] text-[#4f8a73]">X</div><div id="mag-x" class="text-2xl font-bold tabular-nums text-cyber-cyan text-glow-cyan">0.0 <span class="text-sm text-[#4f8a73]">µT</span></div></div>
+                  <div><div class="text-[9px] uppercase tracking-[0.25em] text-[#4f8a73]">Y</div><div id="mag-y" class="text-2xl font-bold tabular-nums text-cyber-cyan text-glow-cyan">0.0 <span class="text-sm text-[#4f8a73]">µT</span></div></div>
+                  <div><div class="text-[9px] uppercase tracking-[0.25em] text-[#4f8a73]">Z</div><div id="mag-z" class="text-2xl font-bold tabular-nums text-cyber-cyan text-glow-cyan">0.0 <span class="text-sm text-[#4f8a73]">µT</span></div></div>
+                </div>
+                <div class="mt-3" id="mag-delta"></div>
+              </div>
+            </div>
+            <div class="hud-panel clip-corner" data-tone="green">
+              <div class="flex items-center gap-2 px-3 py-2 border-b border-cyber-green/40 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-green text-glow-green"><span class="h-2 w-2 bg-cyber-green"></span>STATUS</div>
+              <div class="p-3 sm:p-4">
+                <div class="grid grid-cols-2 gap-2">
+                  <div><div class="text-[9px] uppercase tracking-[0.25em] text-[#4f8a73]">PEAK</div><div id="mag-peak" class="text-2xl font-bold tabular-nums text-cyber-amber text-glow-amber">48.0 <span class="text-sm text-[#4f8a73]">µT</span></div></div>
+                  <div><div class="text-[9px] uppercase tracking-[0.25em] text-[#4f8a73]">FELD</div><div id="mag-field" class="text-2xl font-bold tabular-nums text-cyber-green text-glow-green">48.0 <span class="text-sm text-[#4f8a73]">µT</span></div></div>
+                </div>
+                <div class="mt-3 flex items-center justify-between"><span id="mag-alarm-led" class="led muted">OK</span><span id="mag-haptic" class="led muted">NO HAPTIC</span></div>
+                <button id="mag-btn" class="mt-3 w-full px-3 py-2 text-xs font-bold uppercase tracking-[0.18em] border border-cyber-green/50 text-cyber-green bg-cyber-green/10 hover:bg-cyber-green/20 box-glow-green clip-corner">▶ Detektor starten</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="hud-panel clip-corner" data-tone="muted">
+        <div class="flex items-center gap-2 px-3 py-2 border-b border-[#0c1620] text-[11px] font-bold uppercase tracking-[0.22em] text-[#4f8a73]"><span class="h-2 w-2 bg-[#4f8a73]"></span>EVENT-LOG</div>
+        <div class="p-2"><div id="mag-events" class="max-h-28 overflow-y-auto font-mono text-[10px] space-y-0.5"></div></div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-lifi">
+    <div class="space-y-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="lifi-mode-badge" class="badge green">MODUS: SENDER</span>
+        <span class="text-[10px] text-cyber-amber/80">Protokoll: PREAMBEL(16b) + START(0x7E) + LEN(16b) + DATA + CRC8 + END(0x7E)</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="lifi-sender-btn" class="px-3 py-2.5 text-xs font-bold uppercase tracking-[0.18em] border border-cyber-green/60 text-cyber-green bg-cyber-green/10 box-glow-green clip-corner">▲ SENDER — Bildschirm blinkt</button>
+        <button id="lifi-receiver-btn" class="px-3 py-2.5 text-xs font-bold uppercase tracking-[0.18em] border border-border text-[#4f8a73] hover:text-cyber-cyan clip-corner">▼ EMPFÄNGER — Kamera liest</button>
+      </div>
+      <div id="lifi-content"></div>
+    </div>
+  </template>
+
+  <template id="tpl-lifi-sender">
+    <div class="grid gap-4 lg:grid-cols-2">
+      <div class="hud-panel clip-corner" data-tone="green">
+        <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-cyber-green/40 bg-black/40"><div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-green text-glow-green"><span class="h-2 w-2 bg-cyber-green"></span>NACHRICHT EINGABE</div><span id="lifi-char-count" class="badge muted">0 Zeichen</span></div>
+        <div class="p-3 sm:p-4">
+          <textarea id="lifi-text" rows="4" maxlength="512" placeholder="Geheime Nachricht eingeben..." class="w-full bg-black/60 border border-cyber-green/30 text-cyber-green p-2 text-sm font-mono resize-none focus:outline-none focus:border-cyber-green/60 clip-corner placeholder:text-[#4f8a73]/50">Z-SENSOR-SUITE // OVER AND OUT</textarea>
+          <div class="mt-3 space-y-2">
+            <div class="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-[#4f8a73]"><span>BIT-DURATION</span><span id="lifi-bitrate" class="text-cyber-cyan">140ms · 7.1 bit/s</span></div>
+            <input id="lifi-bitms" type="range" min="60" max="400" step="20" value="140" class="w-full accent-[#00ff9c]" />
+          </div>
+          <div class="mt-3 flex gap-2">
+            <button id="lifi-send-btn" class="flex-1 px-3 py-2 text-xs font-bold uppercase tracking-[0.18em] border border-cyber-green/50 text-cyber-green bg-cyber-green/10 hover:bg-cyber-green/20 box-glow-green clip-corner">▶ Senden</button>
+          </div>
+          <div class="mt-3 grid grid-cols-2 gap-2 text-[10px]" id="lifi-frame-info"></div>
+        </div>
+      </div>
+      <div class="hud-panel clip-corner" data-tone="green">
+        <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-cyber-green/40 bg-black/40"><div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-green text-glow-green"><span class="h-2 w-2 bg-cyber-green"></span>OPTISCHER SENDER</div><span id="lifi-tx-led" class="led muted">IDLE</span></div>
+        <div class="p-3 sm:p-4">
+          <div class="relative aspect-video w-full border border-cyber-green/30 overflow-hidden clip-corner bg-black">
+            <div id="lifi-flash" class="absolute inset-0" style="background:#03060a"></div>
+            <div id="lifi-bit-overlay" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none" style="display:none">
+              <span id="lifi-bit-val" class="text-7xl font-black text-cyber-green">0</span>
+              <span id="lifi-bit-idx" class="text-[10px] tracking-[0.3em] mt-2 text-cyber-green/60">BIT 0/0</span>
+            </div>
+            <div id="lifi-idle" class="absolute inset-0 flex items-center justify-center text-[#4f8a73] text-[11px] uppercase tracking-[0.2em]">Bereit — „Senden" drücken</div>
+          </div>
+          <div class="mt-3" id="lifi-progress"></div>
+          <div class="mt-3">
+            <div class="text-[9px] uppercase tracking-[0.2em] text-[#4f8a73] mb-1">BIT-VORSCHAU (erste 64)</div>
+            <div id="lifi-preview" class="font-mono text-[10px] leading-relaxed break-all text-cyber-green/70 bg-black/40 p-2 border border-[#0c1620] max-h-20 overflow-y-auto"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-lifi-receiver">
+    <div class="grid gap-4 lg:grid-cols-2">
+      <div class="hud-panel clip-corner" data-tone="cyan">
+        <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-cyber-cyan/40 bg-black/40"><div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-cyan text-glow-cyan"><span class="h-2 w-2 bg-cyber-cyan"></span>KAMERA-FEED</div><span id="lifi-rx-badge" class="badge muted">STANDBY</span></div>
+        <div class="p-3 sm:p-4">
+          <div class="relative aspect-video w-full bg-black border border-cyber-cyan/30 overflow-hidden clip-corner scanlines">
+            <video id="lifi-video" class="w-full h-full object-cover" playsinline muted></video>
+            <div id="lifi-sim-feed" class="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-black via-cyan-500/5 to-black" style="display:none">
+              <div class="text-center"><div id="lifi-bright" class="text-cyber-cyan text-4xl font-black text-glow-cyan">0</div><div class="text-[10px] tracking-[0.3em] text-[#4f8a73] mt-1">SIMULIERTER FEED</div></div>
+            </div>
+            <div class="absolute inset-0 flex items-center justify-center pointer-events-none"><div class="w-1/3 h-1/3 border-2 border-cyber-green/70 box-glow-green"></div></div>
+            <div class="absolute top-2 left-2 text-[9px] tracking-[0.2em] text-cyber-green/70">ANALYSE-FENSTER</div>
+          </div>
+          <div class="mt-3" id="lifi-bright-bar"></div>
+          <div class="mt-3 flex gap-2"><button id="lifi-rx-btn" class="flex-1 px-3 py-2 text-xs font-bold uppercase tracking-[0.18em] border border-cyber-cyan/50 text-cyber-cyan bg-cyber-cyan/10 hover:bg-cyber-cyan/20 box-glow-cyan clip-corner">▶ Empfang starten</button></div>
+          <p id="lifi-rx-error" class="mt-2 text-[10px] text-cyber-red/90 hidden"></p>
+        </div>
+      </div>
+      <div class="space-y-4">
+        <div class="hud-panel clip-corner" data-tone="cyan">
+          <div class="flex items-center gap-2 px-3 py-2 border-b border-cyber-cyan/40 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-cyan text-glow-cyan"><span class="h-2 w-2 bg-cyber-cyan"></span>HELLIGKEITS-OSZILLOGRAMM</div>
+          <div class="p-2"><div class="relative w-full aspect-[16/5] bg-black/60 border border-cyber-cyan/20 scanlines"><canvas id="lifi-graph" class="w-full h-full block"></canvas><div class="absolute top-1 left-1 text-[9px] tracking-[0.2em] text-cyber-amber/70">┄ SCHWELLE</div></div></div>
+        </div>
+        <div class="hud-panel clip-corner" data-tone="green">
+          <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-cyber-green/40"><div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-cyber-green text-glow-green"><span class="h-2 w-2 bg-cyber-green"></span>BIT-STROM</div><span id="lifi-status" class="badge amber">IDLE</span></div>
+          <div class="p-3 sm:p-4">
+            <div id="lifi-bits" class="font-mono text-[11px] leading-relaxed break-all text-cyber-green bg-black/50 p-2 border border-[#0c1620] h-16 overflow-y-auto">—</div>
+            <div class="mt-3">
+              <div class="text-[9px] uppercase tracking-[0.2em] text-[#4f8a73] mb-1">DEKODIERTE NACHRICHT</div>
+              <div id="lifi-decoded" class="min-h-[3rem] p-2 bg-cyber-green/5 border border-cyber-green/30 clip-corner text-cyber-green text-sm font-mono break-words"><span class="text-[#4f8a73]/50">warte auf Signal…</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="hud-panel clip-corner" data-tone="muted">
+          <div class="flex items-center gap-2 px-3 py-2 border-b border-[#0c1620] text-[11px] font-bold uppercase tracking-[0.22em] text-[#4f8a73]"><span class="h-2 w-2 bg-[#4f8a73]"></span>EVENT-LOG</div>
+          <div class="p-2"><div id="lifi-rx-events" class="max-h-24 overflow-y-auto font-mono text-[10px] space-y-0.5"></div></div>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <!-- ===================== SCRIPTS (ES Modules) ===================== -->
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
