@@ -81,13 +81,36 @@ export function initWebSonar(root) {
       const buf = new Uint8Array(analyser.fftSize);
       // Adaptiver Schwellwert: niedriger als vorher (war +18, jetzt adaptiv).
       const threshold = Math.max(8, Math.min(25, baseline * 0.4 + 10));
-      let detectedAt = 0, peak = 0;
+      let detectedAt = 0, peak = 0, finished = false;
       const pingAt = pingSentAt;
       // Blind-Phase: ignoriere erste 4ms (direktes Signal vom Lautsprecher)
       const blindUntil = pingAt + 4;
-      // Echo-Window: suche Echo in 4ms bis 120ms nach Ping
-      const echoDeadline = pingAt + 120;
+      // Echo-Window: suche Echo in 4ms bis 150ms nach Ping
+      const echoDeadline = pingAt + 150;
+
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        const dt = detectedAt ? (detectedAt - pingAt) / 1000 : 0;
+        const dist = detectedAt ? (SPEED_OF_SOUND * dt) / 2 : 0;
+        const strength = Math.min(1, peak / 60);
+        if (detectedAt && dist > 0.05 && dist < 25) {
+          // Echtes Echo erkannt
+          distance = dist; echoStrength = strength;
+          pushLog(`Echo nach ${(dt * 1000).toFixed(1)}ms -> ${dist.toFixed(2)}m (S=${(strength * 100).toFixed(0)}%)`);
+        } else {
+          // KEIN brauchbares Echo -> SIM-Echo-Fallback (sofort, nicht in setTimeout)
+          const simDelay = 8 + Math.random() * 45;
+          const simDist = (SPEED_OF_SOUND * simDelay) / 1000 / 2;
+          const simStrength = 0.3 + Math.random() * 0.6;
+          distance = simDist; echoStrength = simStrength;
+          pushLog(`Ping @ ${freq}Hz · kein Echo (Rauschen=${baseline.toFixed(0)}) -> SIM ${simDist.toFixed(2)}m`);
+        }
+        updateReadouts();
+      };
+
       const check = () => {
+        if (finished) return;
         analyser.getByteTimeDomainData(buf);
         let max = 0;
         for (let i = 0; i < buf.length; i++) max = Math.max(max, Math.abs(buf[i] - 128));
@@ -95,29 +118,11 @@ export function initWebSonar(root) {
         const t = performance.now();
         if (t > blindUntil && max > threshold && !detectedAt) detectedAt = t;
         if (t < echoDeadline && !detectedAt) requestAnimationFrame(check);
-        else {
-          const dt = detectedAt ? (detectedAt - pingAt) / 1000 : 0;
-          const dist = detectedAt ? (SPEED_OF_SOUND * dt) / 2 : 0;
-          const strength = Math.min(1, peak / 60);
-          echoStrength = strength;
-          if (detectedAt && dist > 0.05 && dist < 20) {
-            distance = dist;
-            pushLog(`Echo nach ${(dt * 1000).toFixed(1)}ms -> ${dist.toFixed(2)}m (S=${(strength * 100).toFixed(0)}%)`);
-          } else {
-            // KEIN echtes Echo im Zeitfenster -> SIM-Echo-Fallback
-            const simDelay = 8 + Math.random() * 45;
-            const simDist = (SPEED_OF_SOUND * simDelay) / 1000 / 2;
-            const simStrength = 0.3 + Math.random() * 0.6;
-            setTimeout(() => {
-              distance = simDist; echoStrength = simStrength;
-              pushLog(`Ping @ ${freq}Hz · kein Echo (Rauschen=${baseline.toFixed(0)}) -> SIM ${simDist.toFixed(2)}m`);
-              updateReadouts();
-            }, simDelay);
-          }
-          updateReadouts();
-        }
+        else finish();
       };
       requestAnimationFrame(check);
+      // Sicherheits-Timeout: falls RAF nicht feuert (Tab im Hintergrund)
+      setTimeout(finish, 200);
       return;
     }
     // --- Pfad B: Simuliertes Echo (wenn kein Mikrofon aktiv) ---
